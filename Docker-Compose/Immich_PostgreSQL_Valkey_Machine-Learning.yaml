@@ -1,0 +1,166 @@
+# Immich:release inklusive PostgreSQL 14, Valkey 9 und Machine-Learning 
+# YAML-Dateiversion: 1.10 vom 17.11.2026
+
+# CHANGELOG
+# - WARNUNG: Es ist dringend davon abzuraten, diesen Docker-Compose-Stack durch eine bereits installierte Stack-Version
+#   von Immich zu ersetzen. Aufgrund der nachfolgenden Änderungen kann es sonst zu Datenverlust kommen.
+# - In diesem Docker-Compose-Stack wurde die ursprünglich reine Verwendung von Bind Mounts mit Named Volumes kombiniert.
+# - Durch die Verwendung von Named Volumes werden PostgreSQL-Datenbankinhalte und weitere Daten anderer Services nicht
+#   mehr persistent im Projektverzeichnis von Immich gespeichert, sondern in einem von Docker lokal verwalteten
+#   Speicherpfad für Volumes abgelegt. Beachte hierzu auch die ALLGEMEINEN HINWEISE.
+# - Diesem Docker-Compose-Stack wurden ALLGEMEINE HINWEISE sowie Hinweise zur INSTALLATION hinzugefügt.
+
+# ALLGEMEINE HINWEISE
+# - Bitte beachte auch das nachfolgend verlinkte GitHub-Tutorial, in dem die Unterschiede zwischen Named Volumes und
+#   Bind Mounts näher erläutert werden.
+#      Link: https://github.com/toafez/Docker-Kochbuch/blob/main/Tutorials/Named-Volumes_vs_Bind-Mounts.md
+
+# INSTALLATION
+# - Erstelle  ein neues, leeres Projektverzeichnis mit dem Namen „immich” im Arbeitsverzeichnis von Docker
+#   wie beispielsweise "/volume1/docker/immich".
+# - Wechsle in das eben erstellte Projektverzeichnis und lege das Unterverzeichnis "media" an.
+#   Du kannst "media" auch an einem anderen Speicherort anlegen oder darauf verweisen, sofern dieses
+#   erreichbar, lesbar und beschreibbar sind.
+# - Kopiere den Inhalt dieses Docker-Compose-Stacks in das Editorfenster der UGOS Pro Docker-App, Portainer etc. 
+#   und passe alle benutzerdefinierten Einstellungen im Stack entsprechend an.
+# - Ändere vor dem Deployment in jedem Fall die folgenden vorgegebenen Key-Value-Paare ab.
+#      DB_USERNAME: immich
+#      DB_PASSWORD: immichpwd
+#      DB_DATABASE_NAME: immich
+#      POSTGRES_DB: immich
+#      POSTGRES_USER: immich
+#      POSTGRES_PASSWORD: immichpwd
+#      user: "1000:10"
+#
+# - Führe die Installation von Immich aus, indem du das Projekt bereitstellst bzw. deployst.
+# - Die endgültige Verzeichnisstruktur sollte wie folgt aussehen:
+#    /volume[X]/docker/immich/
+#    ├── media/              (Originaldateien, Vorschaubilder, Avatare und Backups)
+#    └── docker-compose.yaml (wird nach erfolgreichem Deployen mit der UGOS Pro Docker-App erstellt)
+
+# WEITERE HINWEISE
+# Um die Fotos und Videos in einer für mich brauchbaren Hierarchie im Dateisystem abzulegen, kann die nachfolgende Speichervorlage verwendet werden.
+# - Speichervolage: {{y}}/{{#if album}}{{album-startDate-MM}} {{album}}{{else}}{{MM}}{{/if}}/{{filename}}
+# - /JAHR
+#   ├── MONAT/
+#   └── MONAT Albumname/
+
+services:
+
+# Servicename
+  immich-server:
+
+    # Containername
+    container_name: Immich
+
+    # Containerimage
+    image: ghcr.io/immich-app/immich-server:release
+
+    # Neustartbedingungen sowie Verhalten nach Fehlern oder Daemon-Neustart
+    restart: unless-stopped
+
+    # Speicherorte persistenter Daten (Pfade vor dem Doppelpunkt nach Bedarf anpassen)
+    volumes:
+      # Immich Medien- und Dateispeicher (Originaldateien, Vorschaubilder, Avatare und Backups)
+      # - ./library:/data
+      - ./media:/data:rw
+      - /etc/localtime:/etc/localtime:ro
+
+    # Benutzer- und Gruppen-ID des berechtigten Docker-Systembenutzers
+    user: "1000:10"
+
+    # Portmapping vom Host in den Container
+    ports:
+      - "2283:2283"
+
+    # Festlegung der Reihenfolge und Ausführung weiterer Dienste-Abhängigkeiten
+    depends_on:
+      - valkey
+      - database
+
+    # Umgebungsvariablen für den Container
+    environment:
+      DB_USERNAME: immich
+      DB_PASSWORD: immichpwd
+      DB_DATABASE_NAME: immich
+
+    # Funktions- und Bereitschaftstest für den Container
+    healthcheck:
+      disable: false
+
+# Servicename
+  immich-machine-learning:
+
+    # Containername
+    container_name: Immich-Machine-learning
+
+    # Containerimage
+    image: ghcr.io/immich-app/immich-machine-learning:release
+
+    # Neustartbedingungen sowie Verhalten nach Fehlern oder Daemon-Neustart
+    restart: unless-stopped
+
+    # Speicherorte persistenter Daten (Pfade vor dem Doppelpunkt nach Bedarf anpassen)
+    volumes:
+      - model-cache:/cache:rw
+
+    # Revision der Machine-Learning-Modelle
+    environment:
+      MACHINE_LEARNING_MODEL_REVISION: v2
+
+    # Funktions- und Bereitschaftstest für den Container
+    healthcheck:
+      disable: false
+
+# Servicename
+  valkey:
+
+    # Containername
+    container_name: Immich-Valkey
+
+    # Containerimage
+    image: docker.io/valkey/valkey:9
+
+    # Neustartbedingungen sowie Verhalten nach Fehlern oder Daemon-Neustart
+    restart: unless-stopped
+
+    # Funktions- und Bereitschaftstest für den Container
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-e", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+# PostgreSQL Container
+  database:
+
+    # Containerimage
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0
+
+    # Containername
+    container_name: Immich-PostgreSQL
+
+    # Neustartbedingungen sowie Verhalten nach Fehlern oder Daemon-Neustart
+    restart: unless-stopped
+
+    # Umgebungsvariablen für den Container
+    environment:
+      POSTGRES_DB: immich
+      POSTGRES_USER: immich
+      POSTGRES_PASSWORD: immichpwd
+      POSTGRES_INITDB_ARGS: '--data-checksums'
+
+    # Speicherort persistenter Daten (Pfad vor dem Doppelpunkt nach Bedarf anpassen)
+    volumes:
+      - pgdata:/var/lib/postgresql/data:rw
+
+    # Funktions- und Bereitschaftstest für den Container
+    healthcheck:
+      disable: false
+
+    # Gemeinsamer, schneller Arbeitsspeicher für Datenbank- und Bildbearbeitungsprozesse (shm = Shared Memory)
+    shm_size: 128mb
+
+volumes:
+  model-cache:
+  pgdata:

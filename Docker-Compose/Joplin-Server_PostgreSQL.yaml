@@ -1,0 +1,112 @@
+# Joplin-Server:latest inklusive PostgreSQL 16 
+# YAML-Dateiversion: 1.10 vom 18.11.2026
+
+# CHANGELOG
+
+# ALLGEMEINE HINWEISE
+# - WARNUNG: Es ist dringend davon abzuraten, diesen Docker-Compose-Stack durch eine bereits installierte Stack-Version
+#   von Joplin zu ersetzen. Aufgrund der nachfolgenden Änderungen kann es sonst zu Datenverlust kommen.
+# - In diesem Docker-Compose-Stack wurde die ursprünglich reine Verwendung von Bind Mounts mit Named Volumes kombiniert.
+# - Durch die Verwendung von Named Volumes werden PostgreSQL-Datenbankinhalte und weitere Daten anderer Services nicht
+#   mehr persistent im Projektverzeichnis von Joplin gespeichert, sondern in einem von Docker lokal verwalteten
+#   Speicherpfad für Volumes abgelegt. Beachte hierzu auch die ALLGEMEINEN HINWEISE.
+# - Bitte beachte auch das nachfolgend verlinkte GitHub-Tutorial, in dem die Unterschiede zwischen Named Volumes und
+#   Bind Mounts näher erläutert werden.
+#      Link: https://github.com/toafez/Docker-Kochbuch/blob/main/Tutorials/Named-Volumes_vs_Bind-Mounts.md
+
+# INSTALLATION
+# - Erstelle  ein neues, leeres Projektverzeichnis mit dem Namen „joplin” im Arbeitsverzeichnis von Docker
+#   wie beispielsweise "/volume1/docker/joplin".
+# - Kopiere den Inhalt dieses Docker-Compose-Stacks in das Editorfenster der UGOS Pro Docker-App, Portainer etc. 
+#   und passe alle benutzerdefinierten Einstellungen im Stack entsprechend an.
+# - Ändere vor dem Deployment in jedem Fall die folgenden vorgegebenen Key-Value-Paare ab.
+#      POSTGRES_DB: joplin
+#      POSTGRES_USER: joplin
+#      POSTGRES_PASSWORD: joplin
+#      POSTGRES_DATABASE: joplin
+#
+# - Führe die Installation von Joplin aus, indem du das Projekt bereitstellst bzw. deployst.
+# - Die endgültige Verzeichnisstruktur sollte wie folgt aussehen:
+#    /volume[X]/docker/joplin/
+#    └── docker-compose.yaml (wird nach erfolgreichem Deployen mit der UGOS Pro Docker-App erstellt)
+
+services:
+
+  # PostgreSQL Container
+  db:
+    image: docker.io/library/postgres:16
+    container_name: Joplin-Postgres
+    restart: unless-stopped
+
+    # Sicherheitsoptionen
+    security_opt:
+      - no-new-privileges:true
+
+    # Umgebungsvariablen
+    environment:
+      # Datenbankname (nach Bedarf anpassen)
+      POSTGRES_DB: joplin
+      # Datenbankbenutzer (nach Bedarf anpassen)
+      POSTGRES_USER: joplin
+      # Datenbankpasswort (nach Bedarf anpassen)
+      POSTGRES_PASSWORD: joplin
+      # Zeitzone
+      TZ: Europe/Berlin
+    
+    # Speicherort persistenter Daten (Pfad vor dem Doppelpunkt nach Bedarf anpassen)
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+    # Gesundheitscheck
+    healthcheck:
+      #                               Datenbankname | Datenbankbenutzer
+      test: ["CMD-SHELL", "pg_isready -q -d joplin -U joplin"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # Joplin Container
+  joplin:
+    image: joplin/server:latest
+    container_name: Joplin
+    restart: unless-stopped
+
+    # Sicherheitsoptionen
+    security_opt:
+      - no-new-privileges:true
+    
+    # Startreihenfolge vor dem Start des aktuellen Dienstes festlegen
+    depends_on:
+      db:
+        condition: service_healthy
+   
+    # Weiterleitungsport
+    ports:
+      # Für Zugriff nur über den Server selbst:
+      # - "127.0.0.1:22300:22300"
+      # Für Zugriff über das LAN:
+      - "22300:22300"
+
+    # Umgebungsvariablen
+    environment:
+      # Joplin Port
+      APP_PORT: "22300"
+      # Vollständige Adresse, über die Joplin von den Clients erreicht wird.
+      # Für lokalen Zugriff: http://localhost:22300
+      # Für LAN-Zugriff:     http://172.16.8.10:22300
+      APP_BASE_URL: "http://172.16.8.10:22300"
+
+      # Umgebungsvariablen für den PostgreSQL-Container festlegen
+      DB_CLIENT: pg
+      # Host- bzw. Servicename des PostgreSQL-Containers
+      POSTGRES_HOST: "db"
+      # Datenbankname
+      POSTGRES_DATABASE: joplin
+      # Datenbankbenutzer
+      POSTGRES_USER: joplin
+      # Datenbankpasswort
+      POSTGRES_PASSWORD: joplin
+  
+volumes:
+  pgdata:

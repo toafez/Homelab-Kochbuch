@@ -1,0 +1,258 @@
+# Paperless-ngx:latest inklusive PostgreSQL 18, Valkey 9, Tika 3.3.1.0, Gotenberg 8
+# YAML-Dateiversion: 1.50 vom 25.10.2026
+
+# CHANGELOG
+# - WARNUNG: Es ist dringend davon abzuraten, diesen Docker-Compose-Stack durch eine bereits installierte Stack-Version
+#   von Paperless-ngx zu ersetzen. Aufgrund der nachfolgenden Änderungen kann es sonst zu Datenverlust kommen.
+# - In diesem Docker-Compose-Stack wurde die ursprünglich reine Verwendung von Bind Mounts mit Named Volumes kombiniert.
+# - Durch die Verwendung von Named Volumes werden PostgreSQL-Datenbankinhalte und weitere Daten anderer Services nicht
+#   mehr persistent im Projektverzeichnis von Paperless-ngx gespeichert, sondern in einem von Docker lokal verwalteten
+#   Speicherpfad für Volumes abgelegt. 
+# - Diesem Docker-Compose-Stack wurden ALLGEMEINE HINWEISE sowie INSTALLATIONSHINWEISE hinzugefügt.
+# - Der interne PostgreSQL-Pfad wurde von "/var/lib/postgresql/18/docker" nach "/var/lib/postgresql" umgestellt. 
+
+# ALLGEMEINE HINWEISE
+# - Bitte beachte auch das nachfolgend verlinkte GitHub-Tutorial, in dem die Unterschiede zwischen Named Volumes und
+#   Bind Mounts näher erläutert werden.
+#      Link: https://github.com/toafez/Docker-Kochbuch/blob/main/Tutorials/Named-Volumes_vs_Bind-Mounts.md
+
+# INSTALLATION
+# - Erstelle  ein neues, leeres Projektverzeichnis mit dem Namen „paperless-nxg” im Arbeitsverzeichnis von Docker
+#   wie beispielsweise "/volume1/docker/paperless-ngx".
+# - Wechsle in das eben erstellte Projektverzeichnis und lege die Unterverzeichnisse "consume", "export" und "media" an.
+#   Du kannst "consume", "export" und "media" auch an anderen Speicherorten anlegen oder darauf verweisen, sofern diese
+#   erreichbar, lesbar und beschreibbar sind.
+# - Kopiere den Inhalt dieses Docker-Compose-Stacks in das Editorfenster der UGOS Pro Docker-App, Portainer etc. 
+#   und passe alle benutzerdefinierten Einstellungen im Stack entsprechend an.
+# - Ändere vor dem Deployment in jedem Fall die folgenden vorgegebenen Key-Value-Paare ab.
+#      POSTGRES_PASSWORD: paperless
+#      PAPERLESS_DBPASS: paperless
+#      PAPERLESS_ADMIN_USER: admin-user
+#      PAPERLESS_ADMIN_PASSWORD: admin-password
+#      PAPERLESS_SECRET_KEY: change-me
+# - Führe die Installation von Paperless-ngx aus, indem du das Projekt bereitstellst bzw. deployst.
+#
+# - Die endgültige Verzeichnisstruktur sollte wie folgt aussehen:
+#    /volume[X]/docker/paperless-ngx/
+#    ├── consume/            (eingehende Dokumente)
+#    ├── export/             (exportierte Dokumente)
+#    ├── media/              (importierte Dokumente)
+#    └── docker-compose.yaml (wird nach erfolgreichem Deployen mit der UGOS Pro Docker-App erstellt)
+#
+#   HINWEIS: In diesem Stack wird der Ordner "media" bewusst als Bind Mount eingebunden. Zum Schutz der persönlichen
+#            Daten kann dieser Ordner alternativ auch so deklariert werden, wie es im Original-Docker-Compose-Stack
+#            von Paperless-ngx vorgesehen ist, d. h. als Named Volume (wie unter ALLGEMEINE HINWEISE beschrieben). 
+
+# EXPORTIEREN UND IMPORTIEREN VON DOKUMENTEN UND PAPERLESS-METADATEN (manifest.json).
+# - Melde dich über eine SSH-Verbindung am Terminal deines Systems an. 
+# - Wechsle in das Docker-Verzeichnis „Paperless-ngx“, in dem sich die Datei „docker-compose.yaml“ befindet.
+# 	   Beipiel: cd /volume1/docker/paperless-ngx
+# - Hinweis: Bei der Standard Docker-Compose-Konfiguration entspricht der nachfolgend angegebene Pfad ../export dem 
+#   Ordner /export neben der Docker-Compose-Datei. Der Importer erwartet einen Export, der mit document_exporter 
+#   erstellt wurde.
+#
+# - Um Dokumente und die Paperless-Metadaten (manifest.json) in den Ordner /export zu exportieren, verwende den
+#   folgenden Befehl und erstelle abschließend noch eine Sicherungskopie des Ordners /export:
+#      sudo docker compose exec -T webserver document_exporter ../export
+# 
+# - Um Dokumente und Paperless-Metadaten (manifest.json) importieren zu können, müssen die zuletzt exportierten Daten
+#   zunächst in den Ordner „./export” zurückkopiert werden. Beachte dabei, dass eine eventuell gepackte Export-Datei
+#   zuvor entpackt werden muss. Verwende für den eigentlichen Import anschließend den folgenden Befehl:
+#      sudo docker compose exec -T webserver document_importer ../export
+
+services:
+
+# Valkey Container
+  broker:
+    image: docker.io/valkey/valkey:9-alpine
+
+    # Name des Redis-Containers (nach Bedarf anpassen)
+    container_name: Paperless-Valkey
+    restart: unless-stopped
+
+    # Sicherheitsoptionen
+    security_opt:
+      - no-new-privileges:true
+
+    # Named Volumes bzw. Bind Mounts Speicherorte 
+    # (Bei Verwendung von Bind Mounts einen relativen oder absoluten Pfad vor dem Doppelpunkt eintragen,
+    # ansonsten nur einen Referenznamen für den volumes:-Service angeben.)
+    volumes:
+      - valkeydata:/data:rw
+
+    # Gesundheitscheck des Valkey-Containers
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+# PostgreSQL Container
+  db:
+    image: docker.io/library/postgres:18
+
+    # Name des PostgreSQL-Containers (nach Bedarf anpassen)
+    container_name: Paperless-Postgres
+    # Hostname des PostgreSQL-Containers (nach Bedarf anpassen)
+    hostname: paperless-postgres-db
+    restart: unless-stopped
+
+    # Sicherheitsoptionen
+    security_opt:
+      - no-new-privileges:true
+
+    # Named Volumes bzw. Bind Mounts Speicherorte 
+    # (Bei Verwendung von Bind Mounts einen relativen oder absoluten Pfad vor dem Doppelpunkt eintragen,
+    # ansonsten nur einen Referenznamen für den volumes:-Service angeben.)
+    volumes:
+      - pgdata:/var/lib/postgresql:rw
+
+    # Umgebungsvariablen
+    environment:
+      # Datenbankname (nach Bedarf anpassen)
+      POSTGRES_DB: paperless
+      # Datenbankbenutzer (nach Bedarf anpassen)
+      POSTGRES_USER: paperless
+      # Datenbankpasswort (nach Bedarf anpassen)
+      POSTGRES_PASSWORD: paperless
+
+    # Gesundheitscheck des PostgreSQL-Containers
+    healthcheck:
+      #                                      Datenbankname      Datenbankbenutzer
+      test: ["CMD", "pg_isready", "-q", "-d", "paperless", "-U", "paperless"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+# Gotenberg Container
+  gotenberg:
+    image: docker.io/gotenberg/gotenberg:8
+
+    # Containername (nach Bedarf anpassen)
+    container_name: Paperless-Gotenberg
+    restart: unless-stopped
+
+    # Sicherheitsoptionen
+    security_opt:
+      - no-new-privileges:true
+
+    # Die Goteborg-Chromium-Route wird zur Konvertierung von .eml-Dateien verwendet. 
+    # Dazu soll JavaScript bei der Chromium-Konvertierung deaktiviert werden. Außerdem 
+    # soll Chromium nur den Zugriff auf Dateien unterhalb des Verzeichnisses /tmp erlauben.
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=file:///tmp/.*"
+  
+# Tika Container
+  tika:
+    image: docker.io/apache/tika:3.3.1.0
+
+    # Containername (nach Bedarf anpassen)
+    container_name: Paperless-Tika
+    restart: unless-stopped
+
+    # Sicherheitsoptionen
+    security_opt:
+      - no-new-privileges:true
+
+# Paperless-ngx Container
+  webserver:
+    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+
+    # Name des Paperless-ngx-Containers (nach Bedarf anpassen)
+    container_name: Paperless-ngx
+    restart: unless-stopped
+
+    # Festlegung der Reihenfolge und Ausführung weiterer Dienste-Abhängigkeiten
+    depends_on:
+      broker:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      tika:
+        condition: service_started
+      gotenberg:
+        condition: service_started
+
+    # Sicherheitsoptionen
+    security_opt:
+      - no-new-privileges:true
+
+    # Weiterleitungsport
+    ports:
+      - "8180:8000"
+
+    # Gesundheitscheck des Paperless-ngx-Containers
+    # In der aktuellen Paperless-ngx-Image-Definition ist der Healthcheck bereits standardmäßig enthalten.
+
+    # Named Volumes bzw. Bind Mounts Speicherorte 
+    # (Bei Verwendung von Bind Mounts einen relativen oder absoluten Pfad vor dem Doppelpunkt eintragen,
+    # ansonsten einen Referenznamen für den volumes:-Service sowie für die volumes:-Sektion angeben.)
+    volumes:
+      - data:/usr/src/paperless/data:rw
+      - ./media:/usr/src/paperless/media:rw
+      - ./export:/usr/src/paperless/export:rw
+      - ./consume:/usr/src/paperless/consume:rw
+
+    # Umgebungsvariablen
+    environment:
+
+      # Umgebungsvariablen für PostgreSQL festlegen
+      # Festlegung der verwendeten Datenbank-Engine. Zulässige Werte sind „sqlite“, „postgresql“ und „mariadb“.
+      PAPERLESS_DBENGINE: postgresql
+      # Hostname des PostgreSQL-Containers (entspricht der Variablen "hostname" im Abschnitt "db")
+      PAPERLESS_DBHOST: paperless-postgres-db
+      # Datenbankname (entspricht der Variablen "POSTGRES_DB" des Dienstes "db")
+      PAPERLESS_DBNAME: paperless
+      # Benutzername (entspricht der Variablen "POSTGRES_USER" des Dienstes "db")
+      PAPERLESS_DBUSER: paperless
+      # Datenbankpasswort (entspricht der Variablen "POSTGRES_PASSWORD" des Dienstes "db")
+      PAPERLESS_DBPASS: paperless
+
+      # Umgebungsvariablen für Valkey festlegen (Das hier die Bezeichnung redis verwendet wird ist korrekt!)
+      PAPERLESS_REDIS: redis://broker:6379
+
+      # Umgebungsvariablen für Tika und Gotenberg festlegen
+      # Aktivieren (oder deaktivieren) des Tika-Parser
+      PAPERLESS_TIKA_ENABLED: true
+      # Legt die URL fest, über die Paperless den Tika-Server erreichen kann
+      PAPERLESS_TIKA_ENDPOINT: http://tika:9998
+      # Legt die URL fest, über die Paperless den Gotenberg-Server erreichen kann
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
+
+
+      # Umgebungsvariablen für den Paperless-ngx-Container festlegen
+      # Benutzer-ID des berechtigten Docker-Systembenutzers (nach Bedarf anpassen)
+      USERMAP_UID: 1000
+      # Gruppen-ID des berechtigten Docker-Systembenutzers (nach Bedarf anpassen)
+      USERMAP_GID: 10
+      # Name des Paperless-ngx Benutzers (nach Bedarf anpassen)
+      PAPERLESS_ADMIN_USER: admin-user
+      # Passwort des Paperless-ngx Benutzers (nach Bedarf anpassen)
+      PAPERLESS_ADMIN_PASSWORD: admin-password
+      # Für den Sitzungstoken und die Signierung ist ein eindeutiger, mindestens 64 Zeichen langer, geheimer Schlüssel erforderlich.
+      # Die Generierung kann beispielsweise über die Linux-Kommandozeile mithilfe des folgenden Befehls erfolgen.
+      # python3 -c "import secrets; print(secrets.token_urlsafe(64))"
+      PAPERLESS_SECRET_KEY: change-me
+      # Zeitzone (nach Bedarf anpassen)
+      PAPERLESS_TIME_ZONE: Europe/Berlin
+      # OCR-Sprache (nach Bedarf anpassen)
+      PAPERLESS_OCR_LANGUAGE: deu+eng
+      # Standard-OCR-Dateinamenformat (nach Bedarf anpassen)
+      PAPERLESS_FILENAME_FORMAT: '{{ correspondent }}/{{ document_type }}/{{ created_year }}-{{ created_month }}-{{ created_day }}_{{ title }}'
+      # Entferne alle Platzhalter, die als "none" aufgelöst wurden.
+      PAPERLESS_FILENAME_FORMAT_REMOVE_NONE: true
+      # Entferne alle doppelten Dateien aus dem Ordner "Consume"
+      PAPERLESS_CONSUMER_DELETE_DUPLICATES: true
+      # Dateien in Unterordnern des Consumeordners erfassen
+      PAPERLESS_CONSUMER_RECURSIVE: true
+      # Die digitale Signatur von PDF-Dokumenten ungültig machen, um die OCR-Verarbeitung zu ermöglichen
+      PAPERLESS_OCR_USER_ARGS: '{"invalidate_digital_signatures": true}'
+
+# volumes:-Sektion in der alle verwendeten Volumes dieses Stacks definiert werden
+volumes:
+    data:
+  # media:
+    pgdata:
+    valkeydata:

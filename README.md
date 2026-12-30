@@ -1,4 +1,4 @@
-![Visitors](https://api.visitorbadge.io/api/visitors?path=https%3A%2F%2Fgithub.com%2Ftoafez%2FHomelab-Kochbuch&countColor=%23263759)
+![Visitors](https://api.visitorbadge.io/api/combined?path=https%3A%2F%2Fgithub.com%2Ftoafez%2FHomelab-Kochbuch&countColor=%23263759&style=plastic)
 
 # Homelab-Kochbuch
 Eine Sammlung praktischer Anleitungen, Skripte und Pakete rund um Linux, Docker und NAS im eigenen Homelab.

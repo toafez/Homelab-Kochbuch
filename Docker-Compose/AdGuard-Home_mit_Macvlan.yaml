@@ -1,0 +1,87 @@
+# AdGuard Home:latest mit Macvlan
+# YAML-Dateiversion: 1.00 vom 01.01.2027
+
+# ALLGEMEINE HINWEISE
+# - Bitte beachte auch das nachfolgend verlinkte GitHub-Tutorial "Einrichtung eines macvlan-Netzwerkes für die UGOS-Pro Docker-App"
+#      Link: https://github.com/toafez/Homelab-Kochbuch/blob/main/Docker-Tutorials/UGOS-Pro_Docker-App_macvlan_einrichten.md
+
+# INSTALLATION
+# - Erstelle  ein neues, leeres Projektverzeichnis mit dem Namen „adguardhome” im Arbeitsverzeichnis von Docker
+#   wie beispielsweise "/volume1/docker/adguardhome".
+# - Wechsle in das eben erstellte Projektverzeichnis und lege die Unterverzeichnisse "conf" und "work" an.
+#   Du kannst "conf" und "work" auch an anderen Speicherorten anlegen oder darauf verweisen, sofern diese
+#   erreichbar, lesbar und beschreibbar sind.
+# - Kopiere den Inhalt dieses Docker-Compose-Stacks in das Editorfenster der UGOS Pro Docker-App 
+#   und passe alle benutzerdefinierten Einstellungen im Stack entsprechend an.
+# - Ändere vor dem Deployment in jedem Fall die folgenden vorgegebenen Key-Value-Paare ab.
+#      ipv4_address: 172.16.8.88
+#      name: mvl
+#
+# - Führe die Installation von AdGuard Home aus, indem du das Projekt bereitstellst bzw. deployst.
+# - Die endgültige Verzeichnisstruktur sollte wie folgt aussehen:
+#    /volume[X]/docker/adguardhome/
+#    └── docker-compose.yaml (wird nach erfolgreichem Deployen mit der UGOS Pro Docker-App erstellt)
+#    ├── conf/            (AdGuard Home Konfigurationsverzeichnis)
+#    ├── work/            (AdGuard Home Arbeitsverzeichnis)
+
+services:
+
+  # AdGuard Home Container
+  adguardhome:
+    image: adguard/adguardhome:latest
+
+    # Name des AdGuard Home Containers (nach Bedarf anpassen)
+    container_name: AdGuard-Home
+    restart: unless-stopped
+
+    # Sicherheitsoptionen
+    security_opt:
+      - no-new-privileges:true
+ 
+    # Port-Zuweisungen
+    # Hinweis: Da der Container über Macvlan eine eigene LAN-IP-Adresse bezieht, greifen Clients direkt auf diese
+    # IP-Adresse und den jeweiligen Dienstport zu. Ein Ports-Abschnitt ist daher normalerweise nicht erforderlich,
+    # da er dazu dient, Containerports über die IP-Adresse des Docker-Hosts verfügbar zu machen.
+    # ports:
+    # - 53:53/tcp       # DNS-Anfragen und -Antworten über TCP
+    # - 53:53/udp       # DNS-Anfragen und -Antworten über UDP (übliches Standardverfahren)
+    # - 67:67/udp       # DHCP-Server: DHCP-Anfragen empfangen
+    # - 68:68/tcp       # DHCP-Client-Kommunikation; für DHCP in Docker wird meist Host-Netzwerkmodus empfohlen
+    # - 68:68/udp       # DHCP-Client-Kommunikation; für DHCP in Docker wird meist Host-Netzwerkmodus empfohlen
+    # - 80:80/tcp       # HTTP-Zugriff auf die Weboberfläche, sofern Port 80 dafür konfiguriert ist
+    # - 443:443/tcp     # HTTPS-Weboberfläche und/oder DNS-over-HTTPS (DoH), sofern konfiguriert
+    # - 443:443/udp     # UDP-Zugriff für DNS-over-HTTPS über HTTP/3, sofern konfiguriert
+    # - 3000:3000/tcp   # Weboberfläche für die Ersteinrichtung
+    # - 853:853/tcp     # DNS-over-TLS (DoT), sofern aktiviert
+    # - 784:784/udp     # DNS-over-QUIC (DoQ), sofern dieser Port konfiguriert ist
+    # - 853:853/udp     # DNS-over-QUIC (DoQ), sofern dieser Port konfiguriert ist
+    # - 8853:8853/udp   # DNS-over-QUIC (DoQ), sofern dieser Port konfiguriert ist
+    # - 5443:5443/tcp   # DNSCrypt, sofern aktiviert und auf diesem Port konfiguriert
+    # - 5443:5443/udp   # DNSCrypt, sofern aktiviert und auf diesem Port konfiguriert
+
+    # Bind Mounts Speicherorte
+    volumes:
+      - ./conf:/opt/adguardhome/conf
+      - ./work:/opt/adguardhome/work
+
+    # Das Netzwerk, dem der Container beitritt.
+    networks:
+      macvlan-net:
+
+        # Feste IPv4-Adresse des Containers. Sie muss innerhalb des unten angegebenen Subnetzes liegen,
+        # darf nicht anderweitig vergeben sein und sollte außerhalb des DHCP-Adressbereichs deines
+        # Routers liegen.
+        ipv4_address: 172.16.8.88
+
+        # Die IPv6-Adresse des Containers sollte nur aktiviert werden, wenn das externe Netzwerk "mvl"
+        # IPv6 unterstützt und die Adresse zu dessen IPv6-Subnetz gehört.
+        # ipv6_address: "fd12:3456:789a:8::88"
+
+networks:
+  macvlan-net:
+
+    # Name des physischen Netzwerkinterfaces des Docker-Hosts, beispielsweise mvl oder eth0.
+    name: mvl
+
+    # Ein bereits vorhandenes Docker-Netzwerk wird außerhalb dieser Compose-Datei verwaltet.
+    external: true

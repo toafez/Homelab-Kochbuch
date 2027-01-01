@@ -15,6 +15,7 @@ _**Hinweis:** Die folgenden Tutorials, Docker-Compose-Stacks und Bash-Skripte wu
   - [Paperless-ngx mit PostgreSQL, Valkey, Tika und Gotenberg](https://github.com/toafez/Homelab-Kochbuch/blob/main/Docker-Compose/Paperless-ngx_PostgreSQL_Valkey_Tika_Gotenberg.yaml)
   - [Immich mit PostgreSQL, Valkey und Machine-Learning](https://github.com/toafez/Homelab-Kochbuch/blob/main/Docker-Compose/Paperless-ngx_PostgreSQL_Valkey_Tika_Gotenberg.yaml)
   - [Joplin-Server mit PostgreSQL](https://github.com/toafez/Homelab-Kochbuch/blob/main/Docker-Compose/Joplin-Server_PostgreSQL.yaml)
+  - [AdGuard Home mit Macvlan](https://github.com/toafez/Homelab-Kochbuch/blob/main/Docker-Compose/AdGuard-Home_mit_Macvlan.yaml)
 
 - #### Bash-Scripts
   - [Paperless-ngx Backup-Script](https://github.com/toafez/Paperless-ngx-Backup-Script) **\***
